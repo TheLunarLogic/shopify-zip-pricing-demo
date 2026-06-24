@@ -1,0 +1,394 @@
+{% comment %}
+  ZIP Price Checker — Theme App Extension Block
+  ================================================
+  Renders a ZIP code input, a "Check Price" button, and a result area.
+  Sends a POST request to the FastAPI backend and displays the returned price.
+{% endcomment %}
+
+{% comment %} ── BACKEND URL ──────────────────────────────────────────────── {% endcomment %}
+{% comment %}
+  Change this to your deployed Render URL when going to production.
+  Example: https://zip-pricing-api.onrender.com
+{% endcomment %}
+{% assign api_base_url = block.settings.api_url %}
+
+<div id="zip-price-checker-{{ block.id }}" class="zip-price-checker">
+
+  {%- comment -%} ── HEADING ─────────────────────────────────────────────── {%- endcomment -%}
+  <div class="zpc-heading">
+    <svg class="zpc-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+      <circle cx="12" cy="10" r="3"/>
+    </svg>
+    <h3 class="zpc-title">{{ block.settings.heading }}</h3>
+  </div>
+
+  <p class="zpc-subtitle">{{ block.settings.subtitle }}</p>
+
+  {%- comment -%} ── INPUT ROW ───────────────────────────────────────────── {%- endcomment -%}
+  <div class="zpc-input-row">
+    <div class="zpc-input-wrapper">
+      <input
+        type="text"
+        id="zpc-zip-input-{{ block.id }}"
+        class="zpc-input"
+        placeholder="e.g. 75028"
+        maxlength="10"
+        inputmode="numeric"
+        pattern="[0-9]*"
+        aria-label="Enter your ZIP code"
+      >
+    </div>
+    <button
+      type="button"
+      id="zpc-btn-{{ block.id }}"
+      class="zpc-button"
+      aria-label="Check price for your ZIP code"
+    >
+      {{ block.settings.button_text }}
+    </button>
+  </div>
+
+  {%- comment -%} ── RESULT AREA ─────────────────────────────────────────── {%- endcomment -%}
+  <div id="zpc-result-{{ block.id }}" class="zpc-result" aria-live="polite" style="display:none;">
+    <div class="zpc-result-inner">
+      <span class="zpc-result-label">Estimated Price</span>
+      <span id="zpc-price-{{ block.id }}" class="zpc-price"></span>
+    </div>
+  </div>
+
+  {%- comment -%} ── LOADING SPINNER ─────────────────────────────────────── {%- endcomment -%}
+  <div id="zpc-loading-{{ block.id }}" class="zpc-loading" style="display:none;">
+    <div class="zpc-spinner"></div>
+    <span>Looking up your price…</span>
+  </div>
+
+  {%- comment -%} ── ERROR MESSAGE ───────────────────────────────────────── {%- endcomment -%}
+  <div id="zpc-error-{{ block.id }}" class="zpc-error" role="alert" style="display:none;"></div>
+</div>
+
+{%- comment -%} ══════════════════════════════════════════════════════════ {%- endcomment -%}
+{%- comment -%}  STYLES                                                    {%- endcomment -%}
+{%- comment -%} ══════════════════════════════════════════════════════════ {%- endcomment -%}
+<style>
+  .zip-price-checker {
+    --zpc-primary: {{ block.settings.primary_color }};
+    --zpc-primary-hover: {{ block.settings.primary_color | color_darken: 12 }};
+    --zpc-bg: {{ block.settings.background_color }};
+    --zpc-text: {{ block.settings.text_color }};
+    --zpc-radius: 12px;
+    --zpc-shadow: 0 4px 24px rgba(0,0,0,.08);
+
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--zpc-bg);
+    border: 1px solid rgba(0,0,0,.08);
+    border-radius: var(--zpc-radius);
+    padding: 28px 24px;
+    max-width: 440px;
+    box-shadow: var(--zpc-shadow);
+    color: var(--zpc-text);
+  }
+
+  /* ── Heading ─────────────────────────────────────────── */
+  .zpc-heading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 4px;
+  }
+  .zpc-icon {
+    width: 22px;
+    height: 22px;
+    color: var(--zpc-primary);
+    flex-shrink: 0;
+  }
+  .zpc-title {
+    font-size: 18px;
+    font-weight: 700;
+    margin: 0;
+    color: var(--zpc-text);
+    letter-spacing: -0.02em;
+  }
+  .zpc-subtitle {
+    font-size: 14px;
+    color: rgba(0,0,0,.5);
+    margin: 2px 0 20px;
+    line-height: 1.4;
+  }
+
+  /* ── Input Row ───────────────────────────────────────── */
+  .zpc-input-row {
+    display: flex;
+    gap: 10px;
+  }
+  .zpc-input-wrapper {
+    flex: 1;
+  }
+  .zpc-input {
+    width: 100%;
+    padding: 12px 16px;
+    font-size: 16px;
+    border: 2px solid rgba(0,0,0,.12);
+    border-radius: 10px;
+    background: #fff;
+    color: #1a1a2e;
+    outline: none;
+    transition: border-color .2s, box-shadow .2s;
+    box-sizing: border-box;
+  }
+  .zpc-input:focus {
+    border-color: var(--zpc-primary);
+    box-shadow: 0 0 0 3px rgba(99,102,241,.15);
+  }
+  .zpc-input::placeholder {
+    color: #a0a3bd;
+  }
+
+  /* ── Button ──────────────────────────────────────────── */
+  .zpc-button {
+    padding: 12px 22px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+    background: var(--zpc-primary);
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background .2s, transform .1s, box-shadow .2s;
+  }
+  .zpc-button:hover {
+    background: var(--zpc-primary-hover);
+    box-shadow: 0 4px 16px rgba(99,102,241,.3);
+  }
+  .zpc-button:active {
+    transform: scale(.97);
+  }
+  .zpc-button:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+  }
+
+  /* ── Result ──────────────────────────────────────────── */
+  .zpc-result {
+    margin-top: 20px;
+    animation: zpc-slideUp .35s ease;
+  }
+  .zpc-result-inner {
+    background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%);
+    border: 1px solid #bbf7d0;
+    border-radius: 10px;
+    padding: 18px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .zpc-result-label {
+    font-size: 14px;
+    font-weight: 500;
+    color: #166534;
+  }
+  .zpc-price {
+    font-size: 28px;
+    font-weight: 800;
+    color: #15803d;
+    letter-spacing: -0.03em;
+  }
+
+  /* ── Loading ─────────────────────────────────────────── */
+  .zpc-loading {
+    margin-top: 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 14px;
+    color: #6b7280;
+  }
+  .zpc-spinner {
+    width: 20px;
+    height: 20px;
+    border: 3px solid rgba(99,102,241,.2);
+    border-top-color: var(--zpc-primary);
+    border-radius: 50%;
+    animation: zpc-spin .7s linear infinite;
+  }
+
+  /* ── Error ───────────────────────────────────────────── */
+  .zpc-error {
+    margin-top: 16px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+    padding: 12px 16px;
+    border-radius: 10px;
+    font-size: 14px;
+    animation: zpc-slideUp .3s ease;
+  }
+
+  /* ── Animations ──────────────────────────────────────── */
+  @keyframes zpc-spin {
+    to { transform: rotate(360deg); }
+  }
+  @keyframes zpc-slideUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── Responsive ──────────────────────────────────────── */
+  @media (max-width: 480px) {
+    .zpc-input-row {
+      flex-direction: column;
+    }
+    .zpc-button {
+      width: 100%;
+    }
+  }
+</style>
+
+{%- comment -%} ══════════════════════════════════════════════════════════ {%- endcomment -%}
+{%- comment -%}  JAVASCRIPT                                               {%- endcomment -%}
+{%- comment -%} ══════════════════════════════════════════════════════════ {%- endcomment -%}
+<script>
+  (function () {
+    /* ── Configuration ───────────────────────────────── */
+    const BLOCK_ID    = '{{ block.id }}';
+    const PRODUCT_ID  = '{{ product.id }}';
+    const API_URL     = '{{ api_base_url }}'.replace(/\/+$/, '') + '/price';
+
+    /* ── DOM References ──────────────────────────────── */
+    const zipInput   = document.getElementById('zpc-zip-input-' + BLOCK_ID);
+    const btn        = document.getElementById('zpc-btn-'       + BLOCK_ID);
+    const resultBox  = document.getElementById('zpc-result-'    + BLOCK_ID);
+    const priceEl    = document.getElementById('zpc-price-'     + BLOCK_ID);
+    const loadingBox = document.getElementById('zpc-loading-'   + BLOCK_ID);
+    const errorBox   = document.getElementById('zpc-error-'     + BLOCK_ID);
+
+    /* ── Helpers ─────────────────────────────────────── */
+    function showEl(el)  { el.style.display = ''; }
+    function hideEl(el)  { el.style.display = 'none'; }
+    function resetUI()   { hideEl(resultBox); hideEl(loadingBox); hideEl(errorBox); }
+
+    function showError(msg) {
+      resetUI();
+      errorBox.textContent = msg;
+      showEl(errorBox);
+    }
+
+    function formatCurrency(amount) {
+      return '$' + Number(amount).toLocaleString('en-US');
+    }
+
+    /* ── Main Handler ────────────────────────────────── */
+    async function checkPrice() {
+      const zip = zipInput.value.trim();
+
+      /* Client-side validation */
+      if (!zip) {
+        showError('Please enter a ZIP code.');
+        return;
+      }
+      if (!/^\d{5,10}$/.test(zip)) {
+        showError('Please enter a valid US ZIP code (5 digits).');
+        return;
+      }
+
+      resetUI();
+      showEl(loadingBox);
+      btn.disabled = true;
+
+      try {
+        const response = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            product_id: String(PRODUCT_ID),
+            zip_code: zip
+          })
+        });
+
+        if (!response.ok) {
+          const err = await response.json().catch(function () { return {}; });
+          throw new Error(err.detail || 'Server returned status ' + response.status);
+        }
+
+        const data = await response.json();
+
+        hideEl(loadingBox);
+        priceEl.textContent = formatCurrency(data.price);
+        showEl(resultBox);
+
+      } catch (err) {
+        showError(err.message || 'Unable to fetch price. Please try again.');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    /* ── Event Listeners ─────────────────────────────── */
+    btn.addEventListener('click', checkPrice);
+
+    zipInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        checkPrice();
+      }
+    });
+
+    /* Allow only numeric input */
+    zipInput.addEventListener('input', function () {
+      this.value = this.value.replace(/\D/g, '');
+    });
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "ZIP Price Checker",
+  "target": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Get Your Local Price"
+    },
+    {
+      "type": "text",
+      "id": "subtitle",
+      "label": "Subtitle",
+      "default": "Enter your ZIP code to see pricing for your area."
+    },
+    {
+      "type": "text",
+      "id": "button_text",
+      "label": "Button Text",
+      "default": "Check Price"
+    },
+    {
+      "type": "text",
+      "id": "api_url",
+      "label": "Backend API URL",
+      "default": "http://localhost:8000",
+      "info": "The full URL to your FastAPI backend."
+    },
+    {
+      "type": "color",
+      "id": "primary_color",
+      "label": "Primary Color",
+      "default": "#6366f1"
+    },
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Background Color",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "text_color",
+      "label": "Text Color",
+      "default": "#1a1a2e"
+    }
+  ]
+}
+{% endschema %}
